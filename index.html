@@ -412,7 +412,14 @@
     chevronRight: '<path d="m9 18 6-6-6-6"/>',
     copyPlus: '<line x1="15" y1="12" x2="15" y2="18"/><line x1="12" y1="15" x2="18" y2="15"/><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
     link: '<path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><line x1="8" y1="12" x2="16" y2="12"/>',
-    imagePlus: '<path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/><line x1="16" y1="5" x2="22" y2="5"/><line x1="19" y1="2" x2="19" y2="8"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>'
+    imagePlus: '<path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7"/><line x1="16" y1="5" x2="22" y2="5"/><line x1="19" y1="2" x2="19" y2="8"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/>',
+    grid: '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
+    fileText: '<path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="10" y1="9" x2="8" y2="9"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    barChart: '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>',
+    trophy: '<path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/>',
+    calendar: '<rect width="18" height="18" x="3" y="4" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>'
   };
 
   function iconSvg(name, cls, strokeWidth) {
@@ -551,6 +558,355 @@
     });
   }
 
+  let pdfJsLoadPromise = null;
+  function loadPdfJsLib() {
+    if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+    if (pdfJsLoadPromise) return pdfJsLoadPromise;
+    pdfJsLoadPromise = new Promise(function (resolve, reject) {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+      script.async = true;
+      script.onload = function () {
+        if (window.pdfjsLib) {
+          resolve(window.pdfjsLib);
+        } else {
+          pdfJsLoadPromise = null;
+          reject(new Error('Nie udało się zainicjować biblioteki PDF.'));
+        }
+      };
+      script.onerror = function () {
+        pdfJsLoadPromise = null;
+        reject(new Error('Brak połączenia z biblioteką PDF.'));
+      };
+      document.head.appendChild(script);
+    });
+    return pdfJsLoadPromise;
+  }
+
+  function renderPdfFileToImageDataUrl(file) {
+    return loadPdfJsLib().then(function (pdfjs) {
+      return file.arrayBuffer().then(function (buffer) {
+        const loadingTask = pdfjs.getDocument({ data: new Uint8Array(buffer), disableWorker: true });
+        return loadingTask.promise.then(function (pdf) {
+          return pdf.getPage(1).then(function (page) {
+            const baseViewport = page.getViewport({ scale: 1 });
+            const maxDim = Math.max(baseViewport.width || 800, baseViewport.height || 800);
+            const scale = Math.min(3, Math.max(1.2, 1400 / maxDim));
+            const viewport = page.getViewport({ scale: scale });
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(viewport.width);
+            canvas.height = Math.round(viewport.height);
+            const ctx = canvas.getContext('2d');
+            if (!ctx) throw new Error('Brak kontekstu graficznego canvas.');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
+              return canvas.toDataURL('image/jpeg', 0.84);
+            });
+          });
+        });
+      });
+    });
+  }
+
+  function readFileAsDataUrl(file) {
+    return new Promise(function (resolve, reject) {
+      const reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Nie udało się odczytać pliku.')); };
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function createEmptyBingo() {
+    return {
+      fileName: '',
+      fileType: '',
+      dataUrl: '',
+      stamps: []
+    };
+  }
+
+  function sanitizeBingoDataUrl(raw) {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (
+      /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(trimmed) ||
+      /^data:application\/pdf;base64,/i.test(trimmed)
+    ) {
+      return trimmed;
+    }
+    return '';
+  }
+
+  function sanitizeBingo(rawBingo) {
+    if (!rawBingo || typeof rawBingo !== 'object' || Array.isArray(rawBingo)) {
+      return createEmptyBingo();
+    }
+    const dataUrl = sanitizeBingoDataUrl(rawBingo.dataUrl);
+    if (!dataUrl) return createEmptyBingo();
+    const isPdfFallback = rawBingo.fileType === 'pdf-fallback' || /^data:application\/pdf;base64,/i.test(dataUrl);
+    const stamps = Array.isArray(rawBingo.stamps)
+      ? rawBingo.stamps
+          .filter(function (st) { return Boolean(st && typeof st === 'object'); })
+          .map(function (st) {
+            const x = Number(st.x);
+            const y = Number(st.y);
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+            const style = st.style === 'cross' || st.style === 'star' ? st.style : 'check';
+            return {
+              id: typeof st.id === 'string' && st.id ? st.id : generateId('stamp'),
+              x: Math.max(0, Math.min(100, Number(x.toFixed(2)))),
+              y: Math.max(0, Math.min(100, Number(y.toFixed(2)))),
+              style: style,
+              label: typeof st.label === 'string' ? st.label.trim() : ''
+            };
+          })
+          .filter(Boolean)
+      : [];
+
+    return {
+      fileName: typeof rawBingo.fileName === 'string' ? rawBingo.fileName.trim() : 'Plansza Bingo',
+      fileType: isPdfFallback ? 'pdf-fallback' : 'image',
+      dataUrl: dataUrl,
+      stamps: stamps
+    };
+  }
+
+  function parseOptionalPages(raw) {
+    if (raw === null || raw === undefined) return undefined;
+    const str = String(raw).trim();
+    if (!str) return undefined;
+    const num = Number(str);
+    if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > 99999) return undefined;
+    return num;
+  }
+
+  function formatPolishInt(value) {
+    if (!Number.isFinite(value)) return '0';
+    return Math.round(value).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+  }
+
+  function formatPolishPagesWord(count) {
+    const n = Math.abs(Math.round(count));
+    if (n === 1) return 'strona';
+    const lastTwo = n % 100;
+    const lastOne = n % 10;
+    if (lastTwo >= 12 && lastTwo <= 14) return 'stron';
+    if (lastOne >= 2 && lastOne <= 4) return 'strony';
+    return 'stron';
+  }
+
+  const MONTHS_FULL_PL = [
+    'Styczeń', 'Luty', 'Marzec', 'Kwiecień', 'Maj', 'Czerwiec',
+    'Lipiec', 'Sierpień', 'Wrzesień', 'Październik', 'Listopad', 'Grudzień'
+  ];
+  const MONTHS_SHORT_PL = [
+    'Sty', 'Lut', 'Mar', 'Kwi', 'Maj', 'Cze',
+    'Lip', 'Sie', 'Wrz', 'Paź', 'Lis', 'Gru'
+  ];
+
+  function extractMonthIndexFromDate(dateStr) {
+    if (typeof dateStr !== 'string') return null;
+    const match = /^\d{4}-(\d{2})(?:-\d{2})?$/.exec(dateStr.trim());
+    if (!match) return null;
+    const month = Number(match[1]);
+    if (!Number.isInteger(month) || month < 1 || month > 12) return null;
+    return month - 1;
+  }
+
+  function computeYearStatistics(sheet) {
+    const books = Object.values((sheet && sheet.books) || {}).sort(function (a, b) {
+      return a.slotIndex - b.slotIndex;
+    });
+    const totalBooks = books.length;
+    const goal = Math.max(1, Math.floor(Number(sheet && sheet.challengeGoal) || DEFAULT_CHALLENGE_GOAL));
+    const goalPercent = Math.min(100, Math.round((totalBooks / goal) * 100));
+
+    const booksWithPages = [];
+    let totalPages = 0;
+    const ratedBooks = [];
+    let ratingSum = 0;
+
+    for (let i = 0; i < books.length; i += 1) {
+      const b = books[i];
+      const validPages = parseOptionalPages(b.pages);
+      if (validPages !== undefined) {
+        booksWithPages.push({ book: b, pages: validPages });
+        totalPages += validPages;
+      }
+      if (Number.isFinite(b.rating) && b.rating > 0) {
+        ratedBooks.push(b);
+        ratingSum += b.rating;
+      }
+    }
+
+    const avgPages = booksWithPages.length > 0 ? Math.round(totalPages / booksWithPages.length) : null;
+    const avgRating = ratedBooks.length > 0 ? ratingSum / ratedBooks.length : null;
+
+    const seriesList = (sheet && sheet.series) || [];
+    let completedSeriesCount = 0;
+    let totalVolumesRead = 0;
+    for (let i = 0; i < seriesList.length; i += 1) {
+      const s = seriesList[i];
+      const readVols = getEffectiveReadVolumes(s);
+      totalVolumesRead += readVols.length;
+      if (readVols.length >= s.totalBooks && s.totalBooks > 0) completedSeriesCount += 1;
+    }
+
+    const worldMapEntries = Object.entries((sheet && sheet.worldMap) || {}).filter(function (pair) {
+      return Array.isArray(pair[1]) && pair[1].length > 0;
+    });
+    const visitedCountriesCount = worldMapEntries.length;
+    const worldMapBooksCount = worldMapEntries.reduce(function (sum, pair) {
+      return sum + pair[1].length;
+    }, 0);
+
+    // Monthly breakdown (Jan-Dec)
+    const months = MONTHS_FULL_PL.map(function (fullLabel, idx) {
+      return {
+        index: idx,
+        fullLabel: fullLabel,
+        shortLabel: MONTHS_SHORT_PL[idx],
+        books: 0,
+        pages: 0,
+        datedBooks: 0,
+        estimatedBooks: 0
+      };
+    });
+    let undatedBooksCount = 0;
+    const slotScale = Math.max(goal, totalBooks, 12);
+
+    for (let i = 0; i < books.length; i += 1) {
+      const b = books[i];
+      const validPages = parseOptionalPages(b.pages);
+      const parsedMonth = extractMonthIndexFromDate(b.completedDate);
+      let mIdx;
+      if (parsedMonth !== null) {
+        mIdx = parsedMonth;
+        months[mIdx].datedBooks += 1;
+      } else {
+        undatedBooksCount += 1;
+        const pos = Math.max(0, (b.slotIndex || (i + 1)) - 1);
+        mIdx = Math.min(11, Math.floor((pos / slotScale) * 12));
+        months[mIdx].estimatedBooks += 1;
+      }
+      months[mIdx].books += 1;
+      if (validPages !== undefined) {
+        months[mIdx].pages += validPages;
+      }
+    }
+
+    let maxMonthBooks = 0;
+    let maxMonthPages = 0;
+    let bestMonth = null;
+    for (let i = 0; i < months.length; i += 1) {
+      const m = months[i];
+      if (m.books > maxMonthBooks) maxMonthBooks = m.books;
+      if (m.pages > maxMonthPages) maxMonthPages = m.pages;
+      if (m.books > 0) {
+        if (!bestMonth || m.books > bestMonth.books || (m.books === bestMonth.books && m.pages > bestMonth.pages)) {
+          bestMonth = m;
+        }
+      }
+    }
+
+    // Records: longest & shortest book
+    let longestBook = null;
+    let shortestBook = null;
+    if (booksWithPages.length > 0) {
+      const sortedByPagesDesc = booksWithPages.slice().sort(function (a, b) {
+        if (b.pages !== a.pages) return b.pages - a.pages;
+        return a.book.slotIndex - b.book.slotIndex;
+      });
+      longestBook = sortedByPagesDesc[0];
+      const sortedByPagesAsc = booksWithPages.slice().sort(function (a, b) {
+        if (a.pages !== b.pages) return a.pages - b.pages;
+        return a.book.slotIndex - b.book.slotIndex;
+      });
+      shortestBook = sortedByPagesAsc[0];
+    }
+
+    // Records: top rated podium (top 3)
+    const podium = ratedBooks.slice().sort(function (a, b) {
+      if (b.rating !== a.rating) return b.rating - a.rating;
+      const pa = parseOptionalPages(a.pages) || 0;
+      const pb = parseOptionalPages(b.pages) || 0;
+      if (pb !== pa) return pb - pa;
+      return a.slotIndex - b.slotIndex;
+    }).slice(0, 3);
+
+    // Records: most read author (>= 2 books)
+    const authorMap = new Map();
+    for (let i = 0; i < books.length; i += 1) {
+      const b = books[i];
+      const names = splitAuthors(b.author);
+      const seenInBook = new Set();
+      for (let j = 0; j < names.length; j += 1) {
+        const cleanName = names[j].trim();
+        if (!cleanName) continue;
+        const key = cleanName.toLowerCase();
+        if (seenInBook.has(key)) continue;
+        seenInBook.add(key);
+        const existing = authorMap.get(key);
+        if (existing) {
+          existing.count += 1;
+          existing.titles.push(b.title);
+        } else {
+          authorMap.set(key, { name: cleanName, count: 1, titles: [b.title] });
+        }
+      }
+    }
+    const repeatedAuthors = Array.from(authorMap.values())
+      .filter(function (a) { return a.count >= 2; })
+      .sort(function (a, b) {
+        if (b.count !== a.count) return b.count - a.count;
+        return a.name.localeCompare(b.name, 'pl');
+      });
+    const topAuthor = repeatedAuthors.length > 0 ? repeatedAuthors[0] : null;
+    const tiedTopAuthors = topAuthor
+      ? repeatedAuthors.filter(function (a) { return a.count === topAuthor.count; })
+      : [];
+
+    return {
+      totalBooks: totalBooks,
+      goal: goal,
+      goalPercent: goalPercent,
+      booksWithPagesCount: booksWithPages.length,
+      totalPages: totalPages,
+      avgPages: avgPages,
+      ratedBooksCount: ratedBooks.length,
+      avgRating: avgRating,
+      completedSeriesCount: completedSeriesCount,
+      totalSeriesCount: seriesList.length,
+      totalVolumesRead: totalVolumesRead,
+      visitedCountriesCount: visitedCountriesCount,
+      worldMapBooksCount: worldMapBooksCount,
+      months: months,
+      maxMonthBooks: maxMonthBooks,
+      maxMonthPages: maxMonthPages,
+      undatedBooksCount: undatedBooksCount,
+      records: {
+        longestBook: longestBook,
+        shortestBook: shortestBook,
+        bestMonth: bestMonth,
+        podium: podium,
+        topAuthor: topAuthor,
+        tiedTopAuthors: tiedTopAuthors
+      }
+    };
+  }
+
+  function getBingoSummary(rawBingo) {
+    const bingo = sanitizeBingo(rawBingo);
+    return {
+      bingo: bingo,
+      hasBoard: Boolean(bingo.dataUrl),
+      stampsCount: bingo.stamps.length
+    };
+  }
+
   function createSeedState() {
     const sheetId = 'sheet_2026';
     return {
@@ -561,12 +917,120 @@
           id: sheetId,
           name: '2026',
           challengeGoal: DEFAULT_CHALLENGE_GOAL,
-          createdAt: new Date().toISOString(),
-          books: {},
-          series: [],
-          alphabet: {},
-          wishlist: [],
-          worldMap: {}
+          createdAt: '2026-01-01T00:00:00.000Z',
+          books: {
+            1: {
+              id: 'book_seed_1',
+              slotIndex: 1,
+              title: 'Prowadź swój pług przez kości umarłych',
+              author: 'Olga Tokarczuk',
+              coverUrl: '',
+              rating: 4.5,
+              pages: 280,
+              completedDate: '2026-01-19',
+              countryCode: '616'
+            },
+            2: {
+              id: 'book_seed_2',
+              slotIndex: 2,
+              title: 'Solaris',
+              author: 'Stanisław Lem',
+              coverUrl: '',
+              rating: 5.0,
+              pages: 248,
+              completedDate: '2026-02-08',
+              countryCode: '616'
+            },
+            3: {
+              id: 'book_seed_3',
+              slotIndex: 3,
+              title: 'Diuna',
+              author: 'Frank Herbert',
+              coverUrl: '',
+              rating: 4.5,
+              pages: 672,
+              completedDate: '2026-03-04',
+              countryCode: '840',
+              seriesName: 'Kroniki Diuny',
+              seriesVolume: 1
+            },
+            4: {
+              id: 'book_seed_4',
+              slotIndex: 4,
+              title: 'Czarnoksiężnik z Archipelagu',
+              author: 'Ursula K. Le Guin',
+              coverUrl: '',
+              rating: 4.0,
+              pages: 224,
+              completedDate: '2026-03-27',
+              countryCode: '840',
+              seriesName: 'Ziemiomorze',
+              seriesVolume: 1
+            }
+          },
+          series: [
+            {
+              id: 'series_seed_1',
+              name: 'Kroniki Diuny',
+              author: 'Frank Herbert',
+              totalBooks: 6,
+              booksRead: 2,
+              readVolumes: [1, 2]
+            },
+            {
+              id: 'series_seed_2',
+              name: 'Ziemiomorze',
+              author: 'Ursula K. Le Guin',
+              totalBooks: 6,
+              booksRead: 3,
+              readVolumes: [1, 2, 3]
+            },
+            {
+              id: 'series_seed_3',
+              name: 'Trylogia Husycka',
+              author: 'Andrzej Sapkowski',
+              totalBooks: 3,
+              booksRead: 3,
+              readVolumes: [1, 2, 3]
+            }
+          ],
+          alphabet: {
+            H: 'Frank Herbert',
+            L: 'Stanisław Lem',
+            S: 'Andrzej Sapkowski',
+            T: 'Olga Tokarczuk'
+          },
+          bingo: createEmptyBingo(),
+          wishlist: [
+            {
+              id: 'wish_seed_1',
+              title: 'Dzieci Diuny',
+              author: 'Frank Herbert',
+              seriesName: 'Kroniki Diuny',
+              seriesVolume: 3,
+              countryCode: '840',
+              note: 'Wydawnictwo Rebis, ok. 54 zł',
+              bought: false
+            },
+            {
+              id: 'wish_seed_2',
+              title: 'Empuzjon',
+              author: 'Olga Tokarczuk',
+              countryCode: '616',
+              note: 'Wydawnictwo Literackie, twarda oprawa',
+              bought: false
+            }
+          ],
+          worldMap: {
+            '616': [
+              { id: 'map_seed_1', title: 'Solaris', author: 'Stanisław Lem', sourceBookId: 'book_seed_2' },
+              { id: 'map_seed_2', title: 'Prowadź swój pług przez kości umarłych', author: 'Olga Tokarczuk', sourceBookId: 'book_seed_1' }
+            ],
+            '840': [
+              { id: 'map_seed_3', title: 'Diuna', author: 'Frank Herbert', sourceBookId: 'book_seed_3' },
+              { id: 'map_seed_4', title: 'Czarnoksiężnik z Archipelagu', author: 'Ursula K. Le Guin', sourceBookId: 'book_seed_4' }
+            ]
+          }
         }
       ]
     };
@@ -586,6 +1050,7 @@
         });
       }),
       alphabet: {},
+      bingo: createEmptyBingo(),
       wishlist: (carriedWishlist || []).map(function (w) {
         return Object.assign({}, w, { id: generateId('wish') });
       }),
@@ -685,6 +1150,7 @@
           const rawSeriesName = typeof entry.seriesName === 'string' ? entry.seriesName.trim() : '';
           const rawSeriesVol = Number(entry.seriesVolume);
           const validSeriesVol = rawSeriesName && Number.isInteger(rawSeriesVol) && rawSeriesVol >= 1 && rawSeriesVol <= 99 ? rawSeriesVol : undefined;
+          const validPages = parseOptionalPages(entry.pages);
           books[slot] = {
             id: typeof entry.id === 'string' ? entry.id : generateId('book'),
             slotIndex: slot,
@@ -692,6 +1158,7 @@
             author: typeof entry.author === 'string' ? entry.author : '',
             coverUrl: sanitizeImageUrl(entry.coverUrl),
             rating: clampedRating,
+            pages: validPages,
             completedDate: typeof entry.completedDate === 'string' ? entry.completedDate : '',
             countryCode: rawCountry || undefined,
             seriesName: rawSeriesName || undefined,
@@ -745,6 +1212,7 @@
         books: books,
         series: series,
         alphabet: alphabet,
+        bingo: sanitizeBingo(sheet.bingo),
         wishlist: sanitizeWishlist(sheet.wishlist),
         worldMap: sanitizeWorldMap(sheet.worldMap),
         createdAt: typeof sheet.createdAt === 'string' ? sheet.createdAt : new Date().toISOString()
@@ -1116,10 +1584,18 @@
     mobileTabsOpen: false,
     showBackToTop: false,
     manualScrollTarget: null,
+    // Bingo upload & stamping UI
+    bingoStampStyle: 'check', // 'check' | 'cross' | 'star'
+    bingoUploading: false,
+    bingoDragOver: false,
+    bingoError: null,
+    // Statistics chart mode
+    statsChartMode: 'both', // 'both' | 'books' | 'pages'
     // Active modal state
     bookModal: null, // { slotIndex, movingWishlistItem, title, author, countryCode, countryQuery, countryMenuOpen, highlightedIdx, seriesName, seriesVolume, newSeriesOpen, newSeriesName, newSeriesTotal, newSeriesError, coverUrl, previewImgError, rating, hoverRating, completedDate, coverMode, uploading, uploadError, formError, confirmDelete, typedDateDigits }
     seriesModal: null, // { editingId, name, author, totalBooks, booksRead, formError }
     hexModal: null, // { letter, authorInput, inputError }
+    bingoModal: null, // { stampId, label, style }
     countryModal: null, // { countryId, bookTitle, bookAuthor, formError }
     wishlistModal: null, // { editingId, title, author, seriesName, seriesVolume, countryCode, note, bought, formError }
     sheetModal: null, // { mode: 'duplicate'|'new', name, carrySeries, carryWishlist, error }
@@ -1619,6 +2095,146 @@
     );
   }
 
+  function renderBingoStampGlyph(style) {
+    if (style === 'cross') {
+      return '<span class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#C86D51]/90 text-white shadow-md sm:h-10 sm:w-10">' + iconSvg('x', 'h-4 w-4 sm:h-5 sm:w-5', 2.8) + '</span>';
+    }
+    if (style === 'star') {
+      return '<span class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#E3B23C]/95 text-[#2D2A26] shadow-md sm:h-10 sm:w-10">' + iconSvg('star', 'h-4 w-4 sm:h-5 sm:w-5', 2.3) + '</span>';
+    }
+    return '<span class="flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-[#C86D51]/90 text-white shadow-md sm:h-10 sm:w-10">' + iconSvg('check', 'h-4 w-4 sm:h-5 sm:w-5', 2.8) + '</span>';
+  }
+
+  function renderBingoSection(sheet) {
+    const info = getBingoSummary(sheet.bingo);
+    const bingo = info.bingo;
+    const hasBoard = info.hasBoard;
+    const isPdfFallback = bingo.fileType === 'pdf-fallback';
+    const labeledStamps = bingo.stamps.filter(function (st) { return Boolean(st.label); });
+
+    const styleBtns = [
+      { id: 'check', label: 'Ptaszek', icon: 'check' },
+      { id: 'cross', label: 'Krzyżyk', icon: 'x' },
+      { id: 'star', label: 'Gwiazdka', icon: 'star' }
+    ].map(function (opt) {
+      const active = ui.bingoStampStyle === opt.id;
+      return '<button type="button" data-action="bingo-stamp-style" data-style="' + opt.id + '" class="inline-flex items-center gap-1.5 border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ' +
+        (active ? 'border-[#2D2A26] bg-[#2D2A26] text-[#FAF8F5]' : 'border-[#DCD6CA] bg-white text-[#575148] hover:border-[#C86D51] hover:text-[#2D2A26]') + '">' +
+        iconSvg(opt.icon, 'h-3.5 w-3.5') + '<span>' + opt.label + '</span></button>';
+    }).join('');
+
+    let boardContentHtml = '';
+    if (!hasBoard) {
+      boardContentHtml =
+        '<div id="bingo-dropzone" data-action="bingo-trigger-upload" class="flex flex-col items-center justify-center border-2 border-dashed px-6 py-14 text-center transition-colors cursor-pointer ' +
+          (ui.bingoDragOver ? 'border-[#C86D51] bg-[#FCF7EE]' : 'border-[#D8D0C3] bg-[#FAF8F5] hover:border-[#C86D51] hover:bg-[#FCF9F3]') + '">' +
+          '<div class="mb-4 flex h-12 w-12 items-center justify-center border border-[#E6E1D6] bg-white text-[#C86D51]">' +
+            iconSvg(ui.bingoUploading ? 'rotate' : 'upload', 'h-5 w-5 ' + (ui.bingoUploading ? 'animate-spin' : '')) +
+          '</div>' +
+          '<h3 class="font-editorial text-lg font-semibold text-[#2D2A26]">' + (ui.bingoUploading ? 'Przetwarzanie pliku...' : 'Wgraj własną planszę Bingo (PDF, JPG lub PNG)') + '</h3>' +
+          '<p class="mt-1.5 max-w-md text-xs leading-relaxed text-[#6B645B]">Przeciągnij tutaj plik z dysku albo kliknij, aby go wybrać. Pliki PDF są automatycznie zamieniane na obraz planszy, po którym możesz klikać i stawiać znaczniki ukończonych pól.</p>' +
+          '<div class="mt-5 inline-flex items-center gap-2 bg-[#C86D51] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#AE573D]">' +
+            iconSvg('imagePlus', 'h-3.5 w-3.5') +
+            '<span>' + (ui.bingoUploading ? 'Wczytywanie...' : 'Wybierz plik PDF / JPG / PNG') + '</span>' +
+          '</div>' +
+          '<p class="mt-3 text-[11px] text-[#8A8276]">Obsługiwane formaty: .pdf, .jpg, .jpeg, .png, .webp · Zapis lokalnie w przeglądarce</p>' +
+          (ui.bingoError ? '<p class="mt-3 text-xs font-medium text-[#A34227]">' + esc(ui.bingoError) + '</p>' : '') +
+        '</div>';
+    } else if (isPdfFallback) {
+      boardContentHtml =
+        '<div class="space-y-3">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E1D6] pb-3 text-xs text-[#6B645B]">' +
+            '<span class="inline-flex items-center gap-1.5 font-medium text-[#2D2A26]">' + iconSvg('fileText', 'h-4 w-4 text-[#C86D51]') + esc(bingo.fileName || 'Plansza Bingo.pdf') + '</span>' +
+            '<span class="text-[11px] text-[#8A8276]">Podgląd PDF (tryb offline — aby stawiać znaczniki kliknięciem, wgraj JPG/PNG lub PDF przy aktywnym połączeniu)</span>' +
+          '</div>' +
+          '<div class="overflow-hidden border border-[#E6E1D6] bg-[#F5F1E8]">' +
+            '<iframe src="' + esc(bingo.dataUrl) + '" title="Plansza Bingo PDF" class="h-[640px] w-full bg-white"></iframe>' +
+          '</div>' +
+        '</div>';
+    } else {
+      const stampsHtml = bingo.stamps.map(function (st, idx) {
+        const tooltipText = st.label ? st.label + ' (kliknij, aby edytować)' : 'Znacznik #' + (idx + 1) + ' — kliknij, aby dopisać książkę lub usunąć';
+        return (
+          '<button type="button" data-action="bingo-open-stamp" data-stamp-id="' + esc(st.id) + '" title="' + esc(tooltipText) + '" aria-label="' + esc(tooltipText) + '" style="left:' + st.x + '%;top:' + st.y + '%;" class="group absolute z-10 -translate-x-1/2 -translate-y-1/2 transition-transform duration-150 hover:z-20 hover:scale-110 focus-visible:outline-none cursor-pointer">' +
+            renderBingoStampGlyph(st.style) +
+            (st.label
+              ? '<span class="pointer-events-none absolute left-1/2 top-full mt-1 hidden max-w-[180px] -translate-x-1/2 truncate border border-[#2D2A26] bg-[#2D2A26] px-2 py-0.5 text-[10px] font-medium text-[#FAF8F5] shadow-md group-hover:block">' + esc(st.label) + '</span>'
+              : '') +
+          '</button>'
+        );
+      }).join('');
+
+      boardContentHtml =
+        '<div class="space-y-4">' +
+          '<div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E6E1D6] pb-3">' +
+            '<div class="flex flex-wrap items-center gap-2">' +
+              '<span class="text-xs font-medium text-[#6B645B]">Znacznik:</span>' +
+              '<div class="inline-flex items-center gap-1">' + styleBtns + '</div>' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center gap-2 text-xs">' +
+              '<span class="inline-flex items-center gap-1.5 text-[#6B645B]">' + iconSvg('fileText', 'h-3.5 w-3.5 text-[#8A8276]') + '<span class="max-w-[200px] truncate font-medium text-[#2D2A26]">' + esc(bingo.fileName || 'Plansza Bingo') + '</span></span>' +
+              (bingo.stamps.length > 0
+                ? '<span aria-hidden="true" class="text-[#D6CFC2]">|</span>' +
+                  '<button type="button" data-action="bingo-undo-stamp" class="border border-[#DCD6CA] bg-white px-2.5 py-1 text-xs text-[#575148] hover:border-[#C86D51] hover:text-[#2D2A26] cursor-pointer">Cofnij ostatni</button>' +
+                  '<button type="button" data-action="open-clear-bingo-stamps" class="border border-[#DCD6CA] bg-white px-2.5 py-1 text-xs text-[#575148] hover:border-[#A34227] hover:text-[#A34227] cursor-pointer">Wyczyść znaczniki</button>'
+                : '') +
+            '</div>' +
+          '</div>' +
+          (ui.bingoError ? '<p class="text-xs font-medium text-[#A34227]">' + esc(ui.bingoError) + '</p>' : '') +
+          '<div class="flex justify-center bg-[#F5F1E8] p-2 sm:p-4">' +
+            '<div id="bingo-board-canvas" class="relative inline-block max-w-full select-none border border-[#DCD6CA] bg-white shadow-sm cursor-crosshair">' +
+              '<img src="' + esc(bingo.dataUrl) + '" alt="Wgrana plansza Bingo" draggable="false" class="block max-h-[780px] w-auto max-w-full select-none" />' +
+              stampsHtml +
+            '</div>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B645B]">' +
+            '<span>Kliknij w dowolne miejsce na planszy, aby postawić znacznik. Kliknij istniejący znacznik, aby dopisać tytuł książki lub go usunąć (PPM usuwa od razu).</span>' +
+            '<span class="font-mono tabular-nums">Znaczniki: <strong class="font-semibold text-[#2D2A26]">' + bingo.stamps.length + '</strong></span>' +
+          '</div>' +
+          (labeledStamps.length > 0
+            ? '<div class="border-t border-[#E6E1D6] pt-3">' +
+                '<p class="mb-2 text-xs font-medium text-[#6B645B]">Przypisane książki na planszy (' + labeledStamps.length + '):</p>' +
+                '<div class="flex flex-wrap gap-2">' +
+                  labeledStamps.map(function (st) {
+                    return '<button type="button" data-action="bingo-open-stamp" data-stamp-id="' + esc(st.id) + '" class="inline-flex items-center gap-1.5 border border-[#E6E1D6] bg-[#FAF8F5] px-2.5 py-1 text-xs text-[#2D2A26] transition-colors hover:border-[#C86D51] cursor-pointer">' +
+                      '<span class="h-2 w-2 rounded-full ' + (st.style === 'star' ? 'bg-[#E3B23C]' : 'bg-[#C86D51]') + '"></span>' +
+                      '<span>' + esc(st.label) + '</span>' +
+                    '</button>';
+                  }).join('') +
+                '</div>' +
+              '</div>'
+            : '') +
+        '</div>';
+    }
+
+    return (
+      '<section id="bingo-ksiazkowe" class="scroll-mt-20">' +
+        '<input id="bingo-file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,application/pdf" class="hidden" />' +
+        '<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">' +
+          '<div>' +
+            '<h2 class="font-editorial text-2xl font-semibold tracking-tight text-[#2D2A26] sm:text-3xl">Bingo Książkowe</h2>' +
+            '<p class="mt-1 text-xs leading-relaxed text-[#6B645B]">Wgraj własną planszę Bingo w formacie PDF, JPG lub PNG i odhaczaj zdobyte pola bezpośrednio na obrazku.</p>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center gap-2.5">' +
+            (hasBoard
+              ? '<button type="button" data-action="bingo-trigger-upload" class="inline-flex items-center gap-1.5 border border-[#DCD6CA] bg-white px-3.5 py-2 text-xs font-medium text-[#2D2A26] transition-colors hover:border-[#C86D51] hover:text-[#C86D51] whitespace-nowrap shrink-0 cursor-pointer">' +
+                  iconSvg('upload', 'h-3.5 w-3.5') + (ui.bingoUploading ? 'Wczytywanie...' : 'Zmień plik') +
+                '</button>' +
+                '<button type="button" data-action="open-remove-bingo" class="inline-flex items-center gap-1.5 border border-[#DCD6CA] bg-white px-3.5 py-2 text-xs font-medium text-[#6B645B] transition-colors hover:border-[#A34227] hover:text-[#A34227] whitespace-nowrap shrink-0 cursor-pointer">' +
+                  iconSvg('trash', 'h-3.5 w-3.5') + 'Usuń planszę' +
+                '</button>'
+              : '<button type="button" data-action="bingo-trigger-upload" class="inline-flex items-center gap-1.5 border border-[#C86D51] bg-white px-4 py-2 text-xs font-medium text-[#C86D51] transition-colors hover:bg-[#C86D51] hover:text-white whitespace-nowrap shrink-0 cursor-pointer">' +
+                  iconSvg('upload', 'h-3.5 w-3.5') + (ui.bingoUploading ? 'Wczytywanie...' : 'Wgraj PDF / JPG') +
+                '</button>') +
+          '</div>' +
+        '</div>' +
+        '<div class="border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+          boardContentHtml +
+        '</div>' +
+      '</section>'
+    );
+  }
+
   function renderWorldMapSection(sheet) {
     const worldMap = sheet.worldMap || {};
     const visitedEntries = Object.entries(worldMap)
@@ -1838,6 +2454,7 @@
       if (ui.tableSortKey === 'slotIndex') cmp = a.slotIndex - b.slotIndex;
       else if (ui.tableSortKey === 'title') cmp = a.title.localeCompare(b.title, 'pl');
       else if (ui.tableSortKey === 'author') cmp = a.author.localeCompare(b.author, 'pl');
+      else if (ui.tableSortKey === 'pages') cmp = (parseOptionalPages(a.pages) || 0) - (parseOptionalPages(b.pages) || 0);
       else if (ui.tableSortKey === 'rating') cmp = a.rating - b.rating;
       else if (ui.tableSortKey === 'completedDate') cmp = (a.completedDate || '').localeCompare(b.completedDate || '');
       return ui.tableSortDir === 'asc' ? cmp : -cmp;
@@ -1850,6 +2467,7 @@
 
     const rowsHtml = list.map(function (book) {
       const countryName = book.countryCode ? getPolishCountryName(book.countryCode) : '';
+      const validPages = parseOptionalPages(book.pages);
       const actionsHtml = ui.confirmDeleteBookSlot === book.slotIndex
         ? '<div class="inline-flex items-center gap-1.5">' +
             '<button type="button" data-action="confirm-delete-book" data-slot="' + book.slotIndex + '" class="bg-[#A34227] px-2 py-1 text-[11px] font-medium text-white hover:bg-[#8A351E] cursor-pointer">Usuń</button>' +
@@ -1870,6 +2488,7 @@
           '<td class="px-3 py-2.5 text-[#5E574E]">' + esc(book.author) + '</td>' +
           '<td class="px-3 py-2.5 text-xs text-[#6B645B]">' + (book.seriesName ? '<span>' + esc(book.seriesName) + (book.seriesVolume ? '<span class="ml-1 font-mono text-[11px] text-[#8A8276] tabular-nums">(t. ' + book.seriesVolume + ')</span>' : '') + '</span>' : '<span class="text-[#B5ABA0]">—</span>') + '</td>' +
           '<td class="px-3 py-2.5 text-xs text-[#6B645B]">' + (countryName ? esc(countryName) : '<span class="text-[#B5ABA0]">—</span>') + '</td>' +
+          '<td class="px-3 py-2.5 font-mono text-xs text-[#6B645B] tabular-nums whitespace-nowrap">' + (validPages !== undefined ? formatPolishInt(validPages) : '<span class="text-[#B5ABA0]">—</span>') + '</td>' +
           '<td class="px-3 py-2.5">' + (book.rating > 0 ? '<div class="flex items-center gap-2">' + renderStarRating(book.rating, { size: 'xs' }) + '<span class="font-mono text-xs text-[#6B645B] tabular-nums">' + formatPolishRating(book.rating) + '</span></div>' : '<span class="font-mono text-xs text-[#B5ABA0]">—</span>') + '</td>' +
           '<td class="px-3 py-2.5 font-mono text-xs text-[#6B645B] tabular-nums whitespace-nowrap">' + formatPolishDate(book.completedDate) + '</td>' +
           '<td class="py-2.5 pl-3 pr-4 text-right">' + actionsHtml + '</td>' +
@@ -1879,13 +2498,14 @@
 
     return (
       '<div class="overflow-x-auto sheet-scroll">' +
-        '<table class="w-full min-w-[780px] border-collapse text-left">' +
+        '<table class="w-full min-w-[840px] border-collapse text-left">' +
           '<thead><tr class="border-b border-[#E6E1D6] bg-[#F7F4ED] text-xs text-[#6B645B]">' +
             '<th class="w-[56px] py-2.5 pl-4 pr-2">' + sortBtn('slotIndex', 'Nr') + '</th>' +
             '<th class="px-3 py-2.5">' + sortBtn('title', 'Tytuł') + '</th>' +
             '<th class="px-3 py-2.5">' + sortBtn('author', 'Autor') + '</th>' +
             '<th class="px-3 py-2.5 font-medium">Seria</th>' +
             '<th class="px-3 py-2.5 font-medium">Kraj</th>' +
+            '<th class="w-[82px] px-3 py-2.5">' + sortBtn('pages', 'Strony') + '</th>' +
             '<th class="w-[155px] px-3 py-2.5">' + sortBtn('rating', 'Ocena') + '</th>' +
             '<th class="w-[116px] px-3 py-2.5">' + sortBtn('completedDate', 'Data') + '</th>' +
             '<th class="w-[92px] py-2.5 pl-3 pr-4 text-right font-medium">Akcje</th>' +
@@ -1900,6 +2520,10 @@
     const allBooks = Object.values(sheet.books || {});
     const rated = allBooks.filter(function (b) { return b.rating > 0; });
     const avg = rated.length > 0 ? rated.reduce(function (s, b) { return s + b.rating; }, 0) / rated.length : 0;
+    const totalPages = allBooks.reduce(function (sum, b) {
+      const p = parseOptionalPages(b.pages);
+      return p !== undefined ? sum + p : sum;
+    }, 0);
 
     return (
       '<section id="lista-ksiazek" class="scroll-mt-20">' +
@@ -1909,6 +2533,7 @@
             (allBooks.length > 0
               ? '<div class="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-[#6B645B]">' +
                   '<span class="font-mono tabular-nums">Pozycje: <strong class="font-semibold text-[#2D2A26]">' + allBooks.length + '</strong></span>' +
+                  (totalPages > 0 ? '<span aria-hidden="true">·</span><span class="font-mono tabular-nums">Strony: <strong class="font-semibold text-[#2D2A26]">' + formatPolishInt(totalPages) + '</strong></span>' : '') +
                   (rated.length > 0 ? '<span aria-hidden="true">·</span><span class="font-mono tabular-nums">Średnia ocena: <strong class="font-semibold text-[#2D2A26]">' + formatPolishRating(avg) + ' / 5</strong></span>' : '') +
                 '</div>'
               : '') +
@@ -1931,14 +2556,347 @@
     );
   }
 
+  function renderStatisticsSection(sheet) {
+    const st = computeYearStatistics(sheet);
+    const mode = ui.statsChartMode || 'both';
+
+    // 6 balanced editorial KPI cards
+    const kpiCardsHtml =
+      '<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">' +
+        // 1. Books & Goal
+        '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-medium text-[#6B645B]">Przeczytane książki i cel</span>' +
+            '<span class="flex h-7 w-7 items-center justify-center border border-[#EFEAE0] bg-[#FAF8F5] text-[#C86D51]">' + iconSvg('bookOpen', 'h-3.5 w-3.5') + '</span>' +
+          '</div>' +
+          '<div class="mt-3 flex items-baseline justify-between gap-2">' +
+            '<p class="font-editorial text-2xl font-semibold text-[#2D2A26] tabular-nums sm:text-3xl">' + st.totalBooks + ' <span class="text-base font-normal text-[#8A8276]">/ ' + st.goal + '</span></p>' +
+            '<span class="font-mono text-xs font-semibold text-[#C86D51] tabular-nums">' + st.goalPercent + '%</span>' +
+          '</div>' +
+          '<div class="mt-3 h-1.5 w-full overflow-hidden bg-[#F1ECE2]">' +
+            '<div class="h-full bg-[#C86D51] transition-[width] duration-300" style="width:' + st.goalPercent + '%"></div>' +
+          '</div>' +
+        '</div>' +
+        // 2. Total pages
+        '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-medium text-[#6B645B]">Łączna liczba stron</span>' +
+            '<span class="flex h-7 w-7 items-center justify-center border border-[#EFEAE0] bg-[#FAF8F5] text-[#C29221]">' + iconSvg('fileText', 'h-3.5 w-3.5') + '</span>' +
+          '</div>' +
+          '<p class="mt-3 font-editorial text-2xl font-semibold text-[#2D2A26] tabular-nums sm:text-3xl">' +
+            (st.booksWithPagesCount > 0 ? formatPolishInt(st.totalPages) : '<span class="text-[#B5ABA0]">—</span>') +
+          '</p>' +
+          '<p class="mt-2 text-[11px] text-[#8A8276]">' +
+            (st.booksWithPagesCount > 0
+              ? 'Na podstawie ' + st.booksWithPagesCount + ' z ' + st.totalBooks + ' ' + formatPolishBooksWord(st.totalBooks) + ' z podaną liczbą stron'
+              : 'Dodaj liczbę stron w formularzu książki, aby zliczać objętość') +
+          '</p>' +
+        '</div>' +
+        // 3. Avg pages per book
+        '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-medium text-[#6B645B]">Średnia liczba stron</span>' +
+            '<span class="flex h-7 w-7 items-center justify-center border border-[#EFEAE0] bg-[#FAF8F5] text-[#6B645B]">' + iconSvg('barChart', 'h-3.5 w-3.5') + '</span>' +
+          '</div>' +
+          '<p class="mt-3 font-editorial text-2xl font-semibold text-[#2D2A26] tabular-nums sm:text-3xl">' +
+            (st.avgPages !== null ? formatPolishInt(st.avgPages) + ' <span class="text-sm font-normal text-[#8A8276]">str. / ks.</span>' : '<span class="text-[#B5ABA0]">—</span>') +
+          '</p>' +
+          '<p class="mt-2 text-[11px] text-[#8A8276]">' +
+            (st.avgPages !== null
+              ? 'Średnia objętość spośród wpisów z uzupełnioną liczbą stron'
+              : 'Brak danych o liczbie stron w tym arkuszu') +
+          '</p>' +
+        '</div>' +
+        // 4. Average rating
+        '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-medium text-[#6B645B]">Średnia ocena roku</span>' +
+            '<span class="flex h-7 w-7 items-center justify-center border border-[#EFEAE0] bg-[#FAF8F5] text-[#D5A229]">' + iconSvg('star', 'h-3.5 w-3.5') + '</span>' +
+          '</div>' +
+          '<div class="mt-3 flex flex-wrap items-center gap-2.5">' +
+            '<p class="font-editorial text-2xl font-semibold text-[#2D2A26] tabular-nums sm:text-3xl">' +
+              (st.avgRating !== null ? formatPolishRating(st.avgRating) + ' <span class="text-base font-normal text-[#8A8276]">/ 5</span>' : '<span class="text-[#B5ABA0]">—</span>') +
+            '</p>' +
+            (st.avgRating !== null ? renderStarRating(Math.round(st.avgRating * 2) / 2, { size: 'xs' }) : '') +
+          '</div>' +
+          '<p class="mt-2 text-[11px] text-[#8A8276]">' +
+            (st.ratedBooksCount > 0
+              ? 'Wyliczono z ' + st.ratedBooksCount + ' ocenionych pozycji'
+              : 'Oceń przeczytane książki gwiazdkami, aby zobaczyć średnią') +
+          '</p>' +
+        '</div>' +
+        // 5. Completed series
+        '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-medium text-[#6B645B]">Ukończone serie</span>' +
+            '<span class="flex h-7 w-7 items-center justify-center border border-[#EFEAE0] bg-[#FAF8F5] text-[#4A7C59]">' + iconSvg('library', 'h-3.5 w-3.5') + '</span>' +
+          '</div>' +
+          '<p class="mt-3 font-editorial text-2xl font-semibold text-[#2D2A26] tabular-nums sm:text-3xl">' +
+            st.completedSeriesCount +
+            (st.totalSeriesCount > 0 ? ' <span class="text-base font-normal text-[#8A8276]">/ ' + st.totalSeriesCount + '</span>' : '') +
+          '</p>' +
+          '<p class="mt-2 text-[11px] text-[#8A8276]">' +
+            (st.totalSeriesCount > 0
+              ? 'Łącznie odhaczono ' + st.totalVolumesRead + ' tomów w Trackerze Serii'
+              : 'Dodaj serie w Trackerze Serii, aby śledzić ich ukończenie') +
+          '</p>' +
+        '</div>' +
+        // 6. Visited countries
+        '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<span class="text-xs font-medium text-[#6B645B]">Odwiedzone kraje</span>' +
+            '<span class="flex h-7 w-7 items-center justify-center border border-[#EFEAE0] bg-[#FAF8F5] text-[#C86D51]">' + iconSvg('globe', 'h-3.5 w-3.5') + '</span>' +
+          '</div>' +
+          '<p class="mt-3 font-editorial text-2xl font-semibold text-[#2D2A26] tabular-nums sm:text-3xl">' + st.visitedCountriesCount + '</p>' +
+          '<p class="mt-2 text-[11px] text-[#8A8276]">' +
+            (st.visitedCountriesCount > 0
+              ? st.worldMapBooksCount + ' ' + formatPolishBooksWord(st.worldMapBooksCount) + ' przypisanych do mapy świata'
+              : 'Wybierz kraj przy książce, aby budować literacką mapę świata') +
+          '</p>' +
+        '</div>' +
+      '</div>';
+
+    // Pure HTML/CSS/SVG monthly bar chart (Jan-Dec)
+    const chartModeBtns = [
+      { id: 'both', label: 'Książki i strony' },
+      { id: 'books', label: 'Książki' },
+      { id: 'pages', label: 'Strony' }
+    ].map(function (opt) {
+      const active = mode === opt.id;
+      return '<button type="button" data-action="stats-chart-mode" data-mode="' + opt.id + '" class="px-2.5 py-1 transition-colors whitespace-nowrap cursor-pointer ' +
+        (active ? 'bg-white font-medium text-[#2D2A26]' : 'text-[#6B645B] hover:text-[#2D2A26]') + '">' + opt.label + '</button>';
+    }).join('');
+
+    const showBooksBar = mode === 'both' || mode === 'books';
+    const showPagesBar = mode === 'both' || mode === 'pages';
+
+    const barsHtml = st.months.map(function (m) {
+      const bookPct = st.maxMonthBooks > 0 && m.books > 0 ? Math.max(7, Math.round((m.books / st.maxMonthBooks) * 100)) : 0;
+      const pagePct = st.maxMonthPages > 0 && m.pages > 0 ? Math.max(7, Math.round((m.pages / st.maxMonthPages) * 100)) : 0;
+      const isPeak = Boolean(st.records.bestMonth && st.records.bestMonth.index === m.index);
+      const tooltipText = m.fullLabel + ': ' + m.books + ' ' + formatPolishBooksWord(m.books) + (m.pages > 0 ? ' · ' + formatPolishInt(m.pages) + ' ' + formatPolishPagesWord(m.pages) : '');
+
+      const topValueHtml = mode === 'pages'
+        ? (m.pages > 0 ? formatPolishInt(m.pages) : '')
+        : (m.books > 0 ? String(m.books) : '');
+
+      return (
+        '<div title="' + esc(tooltipText) + '" class="group relative flex flex-1 flex-col items-center">' +
+          // Hover editorial tooltip
+          '<div class="pointer-events-none absolute -top-11 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap border border-[#2D2A26] bg-[#2D2A26] px-2.5 py-1 text-[10px] font-medium text-[#FAF8F5] shadow-md group-hover:block">' +
+            esc(tooltipText) +
+          '</div>' +
+          // Top compact value
+          '<span class="mb-1 h-4 font-mono text-[10px] tabular-nums ' + (isPeak ? 'font-semibold text-[#A34227]' : 'text-[#6B645B]') + '">' + esc(topValueHtml) + '</span>' +
+          // Bar plot track
+          '<div class="flex h-40 w-full items-end justify-center gap-1 border-b border-[#DCD6CA] px-1 sm:h-44 sm:px-1.5">' +
+            (showBooksBar
+              ? '<div class="flex h-full items-end ' + (mode === 'both' ? 'w-[42%] max-w-[18px]' : 'w-[58%] max-w-[26px]') + '">' +
+                  (bookPct > 0
+                    ? '<div class="w-full transition-all duration-300 ' + (isPeak ? 'bg-[#B35439]' : 'bg-[#C86D51]') + ' group-hover:bg-[#A34227]" style="height:' + bookPct + '%"></div>'
+                    : '<div class="h-[2px] w-full bg-[#EFEAE0]"></div>') +
+                '</div>'
+              : '') +
+            (showPagesBar
+              ? '<div class="flex h-full items-end ' + (mode === 'both' ? 'w-[42%] max-w-[18px]' : 'w-[58%] max-w-[26px]') + '">' +
+                  (pagePct > 0
+                    ? '<div class="w-full bg-[#E3B23C] transition-all duration-300 group-hover:bg-[#C29221]" style="height:' + pagePct + '%"></div>'
+                    : '<div class="h-[2px] w-full bg-[#EFEAE0]"></div>') +
+                '</div>'
+              : '') +
+          '</div>' +
+          // Month short label + compact pages sublabel
+          '<span class="mt-2 font-mono text-[11px] ' + (isPeak ? 'font-semibold text-[#2D2A26] underline decoration-[#C86D51] decoration-2 underline-offset-4' : 'text-[#6B645B]') + '">' + m.shortLabel + '</span>' +
+          '<span class="mt-0.5 h-3.5 font-mono text-[9px] tabular-nums text-[#9A9285]">' +
+            (m.pages > 0 && mode === 'both' ? formatPolishInt(m.pages) + ' s.' : '') +
+          '</span>' +
+        '</div>'
+      );
+    }).join('');
+
+    const chartCardHtml =
+      '<div class="border border-[#E6E1D6] bg-white p-4 sm:p-6">' +
+        '<div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">' +
+          '<div>' +
+            '<h3 class="font-editorial text-lg font-semibold text-[#2D2A26] sm:text-xl">Rozkład miesięczny (styczeń–grudzień)</h3>' +
+            '<p class="mt-0.5 text-xs text-[#6B645B]">Liczba przeczytanych książek oraz stron w kolejnych miesiącach roku ' + esc(sheet.name) + '.</p>' +
+          '</div>' +
+          '<div class="inline-flex self-start border border-[#E6E1D6] bg-[#F3EFE7] p-0.5 text-xs sm:self-auto">' + chartModeBtns + '</div>' +
+        '</div>' +
+        (st.totalBooks === 0
+          ? '<div class="flex flex-col items-center justify-center border border-dashed border-[#E6E1D6] bg-[#FAF8F5] px-6 py-12 text-center">' +
+              iconSvg('barChart', 'h-6 w-6 text-[#B5ABA0]', 1.6) +
+              '<p class="mt-2.5 text-sm font-medium text-[#2D2A26]">Brak danych do wyświetlenia wykresu</p>' +
+              '<p class="mt-1 max-w-md text-xs text-[#6B645B]">Dodaj pierwsze książki wraz z datą ukończenia i liczbą stron, aby zobaczyć rozkład czytania w ciągu roku.</p>' +
+            '</div>'
+          : '<div class="overflow-x-auto sheet-scroll pt-6">' +
+              '<div class="relative min-w-[560px]">' +
+                // Subtle horizontal reference gridlines behind bars
+                '<svg aria-hidden="true" preserveAspectRatio="none" viewBox="0 0 100 100" class="pointer-events-none absolute inset-x-0 top-5 h-40 w-full sm:h-44">' +
+                  '<line x1="0" y1="0" x2="100" y2="0" stroke="#EFEAE0" stroke-width="0.6" vector-effect="non-scaling-stroke" stroke-dasharray="2 2" />' +
+                  '<line x1="0" y1="50" x2="100" y2="50" stroke="#EFEAE0" stroke-width="0.6" vector-effect="non-scaling-stroke" stroke-dasharray="2 2" />' +
+                '</svg>' +
+                '<div class="relative z-10 flex items-end gap-1.5 sm:gap-2">' + barsHtml + '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#EFEAE0] pt-3 text-[11px] text-[#6B645B]">' +
+              '<div class="flex flex-wrap items-center gap-4">' +
+                (showBooksBar ? '<span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 bg-[#C86D51]"></span>Liczba książek (maks. ' + st.maxMonthBooks + ')</span>' : '') +
+                (showPagesBar ? '<span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 bg-[#E3B23C]"></span>Liczba stron (' + (st.maxMonthPages > 0 ? 'maks. ' + formatPolishInt(st.maxMonthPages) : 'brak danych') + ')</span>' : '') +
+              '</div>' +
+              (st.undatedBooksCount > 0
+                ? '<span class="text-[#8A8276]">* ' + st.undatedBooksCount + ' ' + formatPolishBooksWord(st.undatedBooksCount) + ' bez daty ukończenia przypisano orientacyjnie wg kolejności wpisów.</span>'
+                : '<span class="font-mono text-[#8A8276]">Na podstawie dat ukończenia</span>') +
+            '</div>') +
+      '</div>';
+
+    // Year Records ("Rekordy roku")
+    const rec = st.records;
+
+    const longestCard =
+      '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<span class="text-xs font-medium text-[#6B645B]">Najdłuższa książka</span>' +
+          '<span class="font-mono text-[11px] font-semibold text-[#C86D51] tabular-nums">' + (rec.longestBook ? formatPolishInt(rec.longestBook.pages) + ' str.' : '—') + '</span>' +
+        '</div>' +
+        (rec.longestBook
+          ? '<div class="mt-3">' +
+              '<button type="button" data-action="select-slot" data-slot="' + rec.longestBook.book.slotIndex + '" class="text-left font-editorial text-base font-semibold leading-snug text-[#2D2A26] hover:text-[#C86D51] hover:underline underline-offset-4 cursor-pointer">' + esc(rec.longestBook.book.title) + '</button>' +
+              '<p class="mt-1 text-xs text-[#6B645B]">' + esc(rec.longestBook.book.author) + '</p>' +
+            '</div>'
+          : '<p class="mt-3 text-xs leading-relaxed text-[#8A8276]">Uzupełnij opcjonalne pole „Liczba stron” w formularzu książki, aby wyłonić najdłuższą lekturę roku.</p>') +
+      '</div>';
+
+    const shortestCard =
+      '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<span class="text-xs font-medium text-[#6B645B]">Najkrótsza książka</span>' +
+          '<span class="font-mono text-[11px] font-semibold text-[#4A7C59] tabular-nums">' + (rec.shortestBook ? formatPolishInt(rec.shortestBook.pages) + ' str.' : '—') + '</span>' +
+        '</div>' +
+        (rec.shortestBook
+          ? '<div class="mt-3">' +
+              '<button type="button" data-action="select-slot" data-slot="' + rec.shortestBook.book.slotIndex + '" class="text-left font-editorial text-base font-semibold leading-snug text-[#2D2A26] hover:text-[#C86D51] hover:underline underline-offset-4 cursor-pointer">' + esc(rec.shortestBook.book.title) + '</button>' +
+              '<p class="mt-1 text-xs text-[#6B645B]">' + esc(rec.shortestBook.book.author) + '</p>' +
+            '</div>'
+          : '<p class="mt-3 text-xs leading-relaxed text-[#8A8276]">Gdy wpiszesz liczbę stron przy swoich książkach, tutaj pojawi się najkrótsza przeczytana pozycja.</p>') +
+      '</div>';
+
+    const bestMonthCard =
+      '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<span class="text-xs font-medium text-[#6B645B]">Najbardziej czytelniczy miesiąc</span>' +
+          '<span class="text-[#C86D51]">' + iconSvg('calendar', 'h-3.5 w-3.5') + '</span>' +
+        '</div>' +
+        (rec.bestMonth
+          ? '<div class="mt-3">' +
+              '<p class="font-editorial text-xl font-semibold text-[#2D2A26]">' + esc(rec.bestMonth.fullLabel) + '</p>' +
+              '<p class="mt-1 font-mono text-xs text-[#6B645B] tabular-nums">' +
+                rec.bestMonth.books + ' ' + formatPolishBooksWord(rec.bestMonth.books) +
+                (rec.bestMonth.pages > 0 ? ' · ' + formatPolishInt(rec.bestMonth.pages) + ' ' + formatPolishPagesWord(rec.bestMonth.pages) : '') +
+              '</p>' +
+            '</div>'
+          : '<p class="mt-3 text-xs leading-relaxed text-[#8A8276]">Dodaj przeczytane książki z datą ukończenia, aby poznać swój rekordowy miesiąc.</p>') +
+      '</div>';
+
+    const topAuthorCard =
+      '<div class="flex flex-col justify-between border border-[#E6E1D6] bg-white p-4 sm:p-5">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<span class="text-xs font-medium text-[#6B645B]">Najczęściej czytany autor</span>' +
+          '<span class="text-[#6B645B]">' + iconSvg('user', 'h-3.5 w-3.5') + '</span>' +
+        '</div>' +
+        (rec.topAuthor
+          ? '<div class="mt-3">' +
+              '<p class="font-editorial text-lg font-semibold leading-snug text-[#2D2A26]">' +
+                esc(rec.tiedTopAuthors.map(function (a) { return a.name; }).join(', ')) +
+              '</p>' +
+              '<p class="mt-1 font-mono text-xs text-[#6B645B] tabular-nums">' +
+                rec.topAuthor.count + ' ' + formatPolishBooksWord(rec.topAuthor.count) + ' w tym roku' +
+              '</p>' +
+            '</div>'
+          : '<p class="mt-3 text-xs leading-relaxed text-[#8A8276]">Gdy przeczytasz co najmniej 2 książki tego samego autora w tym roku, pojawi się tutaj jako Twój faworyt.</p>') +
+      '</div>';
+
+    const podiumCard =
+      '<div class="border border-[#E6E1D6] bg-white p-4 sm:p-5 lg:col-span-2">' +
+        '<div class="mb-3 flex items-center justify-between gap-2">' +
+          '<div class="flex items-center gap-2">' +
+            '<span class="text-[#C29221]">' + iconSvg('trophy', 'h-4 w-4') + '</span>' +
+            '<span class="text-xs font-medium text-[#6B645B]">Podium roku · Najwyżej oceniane książki</span>' +
+          '</div>' +
+          (rec.podium.length > 0 ? '<span class="font-mono text-[11px] text-[#8A8276]">TOP ' + rec.podium.length + '</span>' : '') +
+        '</div>' +
+        (rec.podium.length > 0
+          ? '<ol class="divide-y divide-[#EFEAE0]">' +
+              rec.podium.map(function (book, idx) {
+                const medalCls = idx === 0
+                  ? 'border-[#D5A229] bg-[#FDF6DE] text-[#8F6912]'
+                  : idx === 1
+                  ? 'border-[#C9C1B3] bg-[#F3EFE7] text-[#575148]'
+                  : 'border-[#C86D51]/50 bg-[#FAF1EC] text-[#9B442B]';
+                const p = parseOptionalPages(book.pages);
+                return (
+                  '<li class="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">' +
+                    '<div class="flex min-w-0 items-center gap-3">' +
+                      '<span class="flex h-6 w-6 shrink-0 items-center justify-center border font-mono text-[11px] font-semibold tabular-nums ' + medalCls + '">#' + (idx + 1) + '</span>' +
+                      '<div class="min-w-0">' +
+                        '<button type="button" data-action="select-slot" data-slot="' + book.slotIndex + '" class="block max-w-full truncate text-left text-sm font-medium text-[#2D2A26] hover:text-[#C86D51] hover:underline underline-offset-4 cursor-pointer">' + esc(book.title) + '</button>' +
+                        '<p class="truncate text-[11px] text-[#6B645B]">' + esc(book.author) + (p !== undefined ? ' · ' + formatPolishInt(p) + ' str.' : '') + '</p>' +
+                      '</div>' +
+                    '</div>' +
+                    '<div class="flex shrink-0 items-center gap-2">' +
+                      renderStarRating(book.rating, { size: 'xs' }) +
+                      '<span class="font-mono text-xs font-semibold text-[#2D2A26] tabular-nums">' + formatPolishRating(book.rating) + '</span>' +
+                    '</div>' +
+                  '</li>'
+                );
+              }).join('') +
+            '</ol>'
+          : '<p class="text-xs leading-relaxed text-[#8A8276]">Dodaj oceny gwiazdkowe przy przeczytanych książkach, aby utworzyć podium najlepszych lektur roku.</p>') +
+      '</div>';
+
+    return (
+      '<section id="statystyki" class="scroll-mt-20">' +
+        '<div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">' +
+          '<div>' +
+            '<h2 class="font-editorial text-2xl font-semibold tracking-tight text-[#2D2A26] sm:text-3xl">Statystyki i Podsumowanie Roku</h2>' +
+            '<p class="mt-1 text-xs leading-relaxed text-[#6B645B]">Automatyczne zestawienie postępu, przeczytanych stron, ocen, rozkładu miesięcznego oraz rekordów dla arkusza „' + esc(sheet.name) + '”.</p>' +
+          '</div>' +
+          '<span class="font-mono text-xs text-[#6B645B] tabular-nums">Arkusz: <strong class="font-semibold text-[#2D2A26]">' + esc(sheet.name) + '</strong></span>' +
+        '</div>' +
+        '<div class="space-y-5">' +
+          kpiCardsHtml +
+          chartCardHtml +
+          '<div class="border border-[#E6E1D6] bg-[#FAF8F5] p-4 sm:p-5">' +
+            '<div class="mb-4 flex items-center justify-between gap-2">' +
+              '<div class="flex items-center gap-2">' +
+                '<span class="flex h-7 w-7 items-center justify-center border border-[#E6E1D6] bg-white text-[#C29221]">' + iconSvg('trophy', 'h-3.5 w-3.5') + '</span>' +
+                '<h3 class="font-editorial text-lg font-semibold text-[#2D2A26] sm:text-xl">Rekordy roku ' + esc(sheet.name) + '</h3>' +
+              '</div>' +
+              '<span class="text-[11px] text-[#8A8276]">Aktualizowane automatycznie</span>' +
+            '</div>' +
+            '<div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">' +
+              longestCard +
+              shortestCard +
+              bestMonthCard +
+              podiumCard +
+              topAuthorCard +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</section>'
+    );
+  }
+
   function renderSideTabs(counts) {
     const tabs = [
       { id: 'wyzwanie-52', label: 'Wyzwanie', icon: 'bookOpen', badge: counts.booksCount + '/' + counts.challengeGoal },
       { id: 'tracker-serii', label: 'Serie', icon: 'library', badge: counts.seriesCount > 0 ? String(counts.seriesCount) : '' },
       { id: 'wyzwanie-az', label: 'Alfabet A–Z', icon: 'hexagon', badge: counts.alphabetCount + '/26' },
+      { id: 'bingo-ksiazkowe', label: 'Bingo', icon: 'grid', badge: counts.bingoHasBoard ? String(counts.bingoStampsCount) : '' },
       { id: 'mapa-swiata', label: 'Mapa świata', icon: 'globe', badge: counts.countriesCount > 0 ? String(counts.countriesCount) : '' },
       { id: 'lista-do-kupienia', label: 'Do kupienia', icon: 'shoppingBag', badge: counts.wishlistCount > 0 ? String(counts.wishlistCount) : '' },
-      { id: 'lista-ksiazek', label: 'Lista książek', icon: 'table', badge: counts.booksCount > 0 ? String(counts.booksCount) : '' }
+      { id: 'lista-ksiazek', label: 'Lista książek', icon: 'table', badge: counts.booksCount > 0 ? String(counts.booksCount) : '' },
+      { id: 'statystyki', label: 'Statystyki', icon: 'barChart', badge: counts.booksCount > 0 ? Math.min(100, Math.round((counts.booksCount / Math.max(1, counts.challengeGoal)) * 100)) + '%' : '' }
     ];
 
     const desktopItems = tabs.map(function (tab) {
@@ -2048,10 +3006,11 @@
     const activeBookCount = Object.keys(sheet.books || {}).length;
     const activeSeriesCount = (sheet.series || []).length;
     const activeAlphabetCount = Object.keys(sheet.alphabet || {}).length;
+    const activeBingo = getBingoSummary(sheet.bingo);
     const activeWishlistCount = (sheet.wishlist || []).length;
     const activeCountriesCount = Object.keys(sheet.worldMap || {}).length;
     const loggedBooksSorted = Object.values(sheet.books || {}).sort(function (a, b) { return a.slotIndex - b.slotIndex; });
-    const hasAnyData = activeBookCount > 0 || activeSeriesCount > 0 || activeAlphabetCount > 0 || activeWishlistCount > 0 || activeCountriesCount > 0;
+    const hasAnyData = activeBookCount > 0 || activeSeriesCount > 0 || activeAlphabetCount > 0 || activeBingo.hasBoard || activeWishlistCount > 0 || activeCountriesCount > 0;
 
     root.innerHTML =
       '<div class="min-h-screen bg-[#FAF8F5] text-[#2D2A26] pb-20">' +
@@ -2069,6 +3028,8 @@
               '<span aria-hidden="true">·</span>' +
               '<span class="font-mono tabular-nums">Alfabet: <strong class="font-semibold text-[#2D2A26]">' + activeAlphabetCount + '/26</strong></span>' +
               '<span aria-hidden="true">·</span>' +
+              '<span class="font-mono tabular-nums">Bingo: <strong class="font-semibold text-[#2D2A26]">' + (activeBingo.hasBoard ? activeBingo.stampsCount : '—') + '</strong></span>' +
+              '<span aria-hidden="true">·</span>' +
               '<span class="font-mono tabular-nums">Kraje: <strong class="font-semibold text-[#2D2A26]">' + activeCountriesCount + '</strong></span>' +
               (hasAnyData
                 ? '<span aria-hidden="true">·</span><button type="button" data-action="open-clear-sheet" class="inline-flex items-center gap-1 text-xs text-[#6B645B] underline decoration-[#D6CFC2] underline-offset-4 transition-colors hover:text-[#A34227] hover:decoration-[#A34227] whitespace-nowrap cursor-pointer">' + iconSvg('rotate', 'h-3 w-3') + 'Wyczyść arkusz</button>'
@@ -2082,11 +3043,15 @@
             '<hr class="border-[#E6E1D6]" />' +
             renderHoneycombAlphabetSection(sheet) +
             '<hr class="border-[#E6E1D6]" />' +
+            renderBingoSection(sheet) +
+            '<hr class="border-[#E6E1D6]" />' +
             renderWorldMapSection(sheet) +
             '<hr class="border-[#E6E1D6]" />' +
             renderWishlistSection(sheet) +
             '<hr class="border-[#E6E1D6]" />' +
             renderBookTableSection(sheet) +
+            '<hr class="border-[#E6E1D6]" />' +
+            renderStatisticsSection(sheet) +
           '</div>' +
         '</main>' +
         renderSideTabs({
@@ -2094,6 +3059,8 @@
           challengeGoal: sheet.challengeGoal,
           seriesCount: activeSeriesCount,
           alphabetCount: activeAlphabetCount,
+          bingoHasBoard: activeBingo.hasBoard,
+          bingoStampsCount: activeBingo.stampsCount,
           countriesCount: activeCountriesCount,
           wishlistCount: activeWishlistCount
         }) +
@@ -2102,6 +3069,7 @@
 
     attachCoverImageErrorFallbacks(root);
     bindWorldMapCanvasEvents();
+    bindBingoBoardEvents();
     bindTableSearchInput();
     if (ui.editingGoal) {
       const inp = document.getElementById('challenge-goal-input');
@@ -2331,18 +3299,24 @@
                   '</div>' +
                   coverControlHtml +
                 '</div>' +
-                '<div class="grid grid-cols-1 gap-4 pt-1 sm:grid-cols-2">' +
+                '<div class="space-y-4 pt-1">' +
                   '<div>' +
                     '<span class="mb-1.5 block text-xs font-medium text-[#2D2A26]">Ocena (kliknij połówkę gwiazdki)</span>' +
                     '<div id="book-star-slot" class="flex min-h-[38px] items-center justify-between border border-[#E6E1D6] bg-white px-3 py-1.5">' +
                       renderStarRating(bm.rating, { size: 'md', interactive: true, showValueLabel: true, hoverValue: bm.hoverRating }) +
                     '</div>' +
                   '</div>' +
-                  '<div>' +
-                    '<label for="book-date" class="mb-1.5 block text-xs font-medium text-[#2D2A26]">Data ukończenia (opcjonalnie)</label>' +
-                    '<div class="flex items-stretch gap-1.5">' +
-                      '<input id="book-date" type="date" min="1900-01-01" max="2099-12-31" value="' + esc(bm.completedDate) + '" class="min-w-0 flex-1 border border-[#DCD6CA] bg-white px-3 py-2 text-sm font-mono tabular-nums text-[#2D2A26] focus:border-[#C86D51] focus:outline-none focus:ring-1 focus:ring-[#C86D51]" />' +
-                      '<button type="button" data-action="book-date-today" title="Wstaw dzisiejszą datę" class="border border-[#DCD6CA] bg-[#F7F4ED] px-2.5 text-xs font-medium text-[#4D473F] transition-colors hover:border-[#C86D51] hover:bg-white hover:text-[#C86D51] whitespace-nowrap shrink-0 cursor-pointer">Dziś</button>' +
+                  '<div class="grid grid-cols-1 gap-4 sm:grid-cols-[140px_1fr]">' +
+                    '<div>' +
+                      '<label for="book-pages" class="mb-1.5 block text-xs font-medium text-[#2D2A26]">Liczba stron (opcjonalnie)</label>' +
+                      '<input id="book-pages" type="number" inputmode="numeric" min="1" max="99999" step="1" value="' + esc(bm.pages) + '" placeholder="np. 352" class="w-full border border-[#DCD6CA] bg-white px-3 py-2 font-mono text-sm tabular-nums text-[#2D2A26] placeholder:text-[#A39B8F] focus:border-[#C86D51] focus:outline-none focus:ring-1 focus:ring-[#C86D51]" />' +
+                    '</div>' +
+                    '<div>' +
+                      '<label for="book-date" class="mb-1.5 block text-xs font-medium text-[#2D2A26]">Data ukończenia (opcjonalnie)</label>' +
+                      '<div class="flex items-stretch gap-1.5">' +
+                        '<input id="book-date" type="date" min="1900-01-01" max="2099-12-31" value="' + esc(bm.completedDate) + '" class="min-w-0 flex-1 border border-[#DCD6CA] bg-white px-3 py-2 text-sm font-mono tabular-nums text-[#2D2A26] focus:border-[#C86D51] focus:outline-none focus:ring-1 focus:ring-[#C86D51]" />' +
+                        '<button type="button" data-action="book-date-today" title="Wstaw dzisiejszą datę" class="border border-[#DCD6CA] bg-[#F7F4ED] px-2.5 text-xs font-medium text-[#4D473F] transition-colors hover:border-[#C86D51] hover:bg-white hover:text-[#C86D51] whitespace-nowrap shrink-0 cursor-pointer">Dziś</button>' +
+                      '</div>' +
                     '</div>' +
                   '</div>' +
                 '</div>' +
@@ -2635,11 +3609,70 @@
     );
   }
 
+  function renderBingoModalHtml(sheet, bm) {
+    const loggedBooks = Object.values(sheet.books || {}).sort(function (a, b) { return a.slotIndex - b.slotIndex; });
+    const bookPickerHtml = loggedBooks.length > 0
+      ? '<div>' +
+          '<label for="bingo-pick-book" class="mb-1.5 block text-xs font-medium text-[#2D2A26]">Wybierz z przeczytanych książek (opcjonalnie)</label>' +
+          '<select id="bingo-pick-book" class="w-full border border-[#DCD6CA] bg-white px-3 py-2 text-xs text-[#2D2A26] focus:border-[#C86D51] focus:outline-none focus:ring-1 focus:ring-[#C86D51]">' +
+            '<option value="">— Wybierz książkę z wyzwania —</option>' +
+            loggedBooks.map(function (b) {
+              const display = b.title + (b.author ? ' — ' + b.author : '');
+              return '<option value="' + esc(display) + '">' + esc('#' + b.slotIndex + ' · ' + display) + '</option>';
+            }).join('') +
+          '</select>' +
+        '</div>'
+      : '';
+
+    const styleChoices = [
+      { id: 'check', label: 'Ptaszek', icon: 'check' },
+      { id: 'cross', label: 'Krzyżyk', icon: 'x' },
+      { id: 'star', label: 'Gwiazdka', icon: 'star' }
+    ].map(function (opt) {
+      const active = bm.style === opt.id;
+      return '<button type="button" data-action="bingo-modal-style" data-style="' + opt.id + '" class="flex flex-1 items-center justify-center gap-1.5 border py-2 text-xs font-medium transition-colors cursor-pointer ' +
+        (active ? 'border-[#2D2A26] bg-[#2D2A26] text-[#FAF8F5]' : 'border-[#DCD6CA] bg-white text-[#575148] hover:border-[#C86D51]') + '">' +
+        iconSvg(opt.icon, 'h-3.5 w-3.5') + '<span>' + opt.label + '</span></button>';
+    }).join('');
+
+    return (
+      '<div data-action="close-modal-backdrop" class="fixed inset-0 z-50 flex items-center justify-center bg-[#2D2A26]/45 p-4 backdrop-blur-[2px]" role="dialog" aria-modal="true">' +
+        '<div data-stop="1" class="w-full max-w-md border border-[#E6E1D6] bg-[#FAF8F5] shadow-xl">' +
+          '<div class="flex items-center justify-between border-b border-[#E6E1D6] bg-[#F5F1E8] px-5 py-3.5">' +
+            '<div class="flex items-center gap-2">' + iconSvg('grid', 'h-4 w-4 text-[#C86D51]') +
+            '<h3 class="font-editorial text-lg font-semibold text-[#2D2A26]">Edytuj znacznik na planszy</h3></div>' +
+            '<button type="button" data-action="close-modal" aria-label="Zamknij okno" class="flex h-8 w-8 items-center justify-center text-[#6B645B] hover:bg-[#E6E1D6]/60 hover:text-[#2D2A26] cursor-pointer">' + iconSvg('x', 'h-4 w-4') + '</button>' +
+          '</div>' +
+          '<form id="bingo-modal-form" class="space-y-4 p-5">' +
+            '<div>' +
+              '<span class="mb-1.5 block text-xs font-medium text-[#2D2A26]">Rodzaj znacznika</span>' +
+              '<div class="flex items-center gap-2">' + styleChoices + '</div>' +
+            '</div>' +
+            bookPickerHtml +
+            '<div>' +
+              '<label for="bingo-stamp-label" class="mb-1.5 block text-xs font-medium text-[#2D2A26]">Notatka / Tytuł książki (opcjonalnie)</label>' +
+              '<input id="bingo-stamp-label" type="text" value="' + esc(bm.label) + '" placeholder="np. Solaris — Stanisław Lem" maxlength="100" class="w-full border border-[#DCD6CA] bg-white px-3 py-2 text-xs text-[#2D2A26] placeholder:text-[#A39B8F] focus:border-[#C86D51] focus:outline-none focus:ring-1 focus:ring-[#C86D51]" />' +
+            '</div>' +
+            '<div class="flex flex-wrap items-center justify-between gap-2 border-t border-[#E6E1D6] pt-4">' +
+              '<button type="button" data-action="bingo-delete-stamp" class="inline-flex items-center gap-1.5 text-xs font-medium text-[#A34227] hover:underline cursor-pointer">' + iconSvg('trash', 'h-3.5 w-3.5') + 'Usuń znacznik</button>' +
+              '<div class="flex items-center gap-2">' +
+                '<button type="button" data-action="close-modal" class="border border-[#DCD6CA] bg-white px-4 py-2 text-xs font-medium text-[#2D2A26] hover:bg-[#F3EFE7] cursor-pointer">Anuluj</button>' +
+                '<button type="submit" class="bg-[#C86D51] px-4 py-2 text-xs font-medium text-white hover:bg-[#AE573D] cursor-pointer">Zapisz</button>' +
+              '</div>' +
+            '</div>' +
+          '</form>' +
+        '</div>' +
+      '</div>'
+    );
+  }
+
   function renderHelpModalHtml() {
     const items = [
       { icon: 'bookOpen', title: 'Wyzwanie 52 książki:', body: 'Dodaj książkę raz w głównym widoku — jej okładka pojawi się na półce, a dane automatycznie zaktualizują pozostałe sekcje.' },
       { icon: 'library', title: 'Tracker Serii:', body: 'Klikaj bezpośrednio w kafelki z numerami tomów, aby odhaczyć części przeczytane wcześniej, lub przypisuj nowe tomy podczas dodawania książki.' },
       { icon: 'hexagon', title: 'Wyzwanie Autorskie A–Z:', body: 'System sam wyłapuje pierwszą literę nazwiska autora i skreśla odpowiedni plaster miodu (dla standardowych liter A–Z).' },
+      { icon: 'grid', title: 'Bingo Książkowe (PDF / JPG):', body: 'Wgraj własną planszę Bingo w formacie PDF, JPG lub PNG i klikaj bezpośrednio na pola obrazka, aby stawiać znaczniki oraz dopisywać przeczytane książki.' },
+      { icon: 'barChart', title: 'Statystyki i Rekordy roku:', body: 'W zakładce Statystyki znajdziesz podsumowanie przeczytanych książek i stron, średnią ocen, miesięczny wykres słupkowy oraz automatyczne rekordy roku.' },
       { icon: 'globe', title: 'Mapa Świata i Nowy Rok:', body: 'Kraje oznaczają się na mapie automatycznie na podstawie formularza, a na dole ekranu możesz w każdej chwili zduplikować arkusz na kolejny rok.' }
     ];
     return (
@@ -2677,6 +3710,7 @@
     if (ui.bookModal) html = renderBookModalHtml(sheet, ui.bookModal);
     else if (ui.seriesModal) html = renderSeriesModalHtml(ui.seriesModal);
     else if (ui.hexModal) html = renderHexModalHtml(sheet, ui.hexModal);
+    else if (ui.bingoModal) html = renderBingoModalHtml(sheet, ui.bingoModal);
     else if (ui.countryModal) html = renderCountryModalHtml(sheet, ui.countryModal);
     else if (ui.wishlistModal) html = renderWishlistModalHtml(sheet, ui.wishlistModal);
     else if (ui.sheetModal) html = renderSheetModalHtml(sheet, ui.sheetModal);
@@ -2729,6 +3763,7 @@
       previewImgError: false,
       rating: existingBook ? (existingBook.rating || 0) : 0,
       hoverRating: null,
+      pages: existingBook && parseOptionalPages(existingBook.pages) !== undefined ? String(parseOptionalPages(existingBook.pages)) : '',
       completedDate: existingBook && existingBook.completedDate
         ? sanitizeBookDate(existingBook.completedDate, defaultSheetYear, true)
         : (movingWishlistItem ? getLocalTodayIso() : ''),
@@ -2756,6 +3791,7 @@
       author: payload.author,
       coverUrl: payload.coverUrl,
       rating: payload.rating,
+      pages: parseOptionalPages(payload.pages),
       completedDate: payload.completedDate,
       countryCode: payload.countryCode || undefined,
       seriesName: payload.seriesName ? payload.seriesName.trim() : undefined,
@@ -2881,6 +3917,7 @@
     ui.bookModal = null;
     ui.seriesModal = null;
     ui.hexModal = null;
+    ui.bingoModal = null;
     ui.countryModal = null;
     ui.wishlistModal = null;
     ui.sheetModal = null;
@@ -3332,6 +4369,14 @@
         });
       }
 
+      const pagesInp = document.getElementById('book-pages');
+      if (pagesInp) {
+        pagesInp.addEventListener('input', function (e) {
+          bm.pages = e.target.value;
+          bm.formError = null;
+        });
+      }
+
       const bookForm = document.getElementById('book-modal-form');
       if (bookForm) {
         bookForm.addEventListener('submit', function (e) {
@@ -3351,6 +4396,19 @@
             const inp = document.getElementById('book-author');
             if (inp) inp.focus();
             return;
+          }
+          let parsedPages;
+          const trimmedPages = String(bm.pages || '').trim();
+          if (trimmedPages) {
+            const pVal = parseOptionalPages(trimmedPages);
+            if (pVal === undefined) {
+              bm.formError = 'Liczba stron musi być dodatnią liczbą całkowitą (1–99 999).';
+              renderModals();
+              const inp = document.getElementById('book-pages');
+              if (inp) inp.focus();
+              return;
+            }
+            parsedPages = pVal;
           }
           const activeSeries = bm.seriesName
             ? (curSheet.series || []).find(function (s) { return sameText(s.name, bm.seriesName); })
@@ -3385,6 +4443,7 @@
             author: bm.author.trim(),
             coverUrl: bm.coverUrl.trim(),
             rating: bm.rating,
+            pages: parsedPages,
             completedDate: finalDate,
             countryCode: resolvedCountry || undefined,
             seriesName: activeSeries ? activeSeries.name : undefined,
@@ -3475,6 +4534,41 @@
           });
           showNotice('Zapisano literę ' + hm.letter + ': ' + trimmed + '.');
           ui.hexModal = null;
+          renderApp();
+          renderModals();
+        });
+      }
+      return;
+    }
+
+    // 3b. Bingo Stamp Edit Modal
+    if (ui.bingoModal) {
+      const bm = ui.bingoModal;
+      const pickSel = document.getElementById('bingo-pick-book');
+      const labelInp = document.getElementById('bingo-stamp-label');
+      if (pickSel) {
+        pickSel.addEventListener('change', function (e) {
+          if (!e.target.value) return;
+          bm.label = e.target.value;
+          if (labelInp) labelInp.value = bm.label;
+          e.target.value = '';
+        });
+      }
+      if (labelInp) labelInp.addEventListener('input', function (e) { bm.label = e.target.value; });
+      const form = document.getElementById('bingo-modal-form');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          updateActiveSheet(function (s) {
+            const cur = sanitizeBingo(s.bingo);
+            const nextStamps = cur.stamps.map(function (st) {
+              if (st.id !== bm.stampId) return st;
+              return Object.assign({}, st, { label: bm.label.trim(), style: bm.style });
+            });
+            return Object.assign({}, s, { bingo: Object.assign({}, cur, { stamps: nextStamps }) });
+          });
+          showNotice('Zapisano znacznik na planszy Bingo.');
+          ui.bingoModal = null;
           renderApp();
           renderModals();
         });
@@ -3978,6 +5072,85 @@
       return;
     }
 
+    // Bingo PDF / JPG upload & stamp actions
+    if (action === 'bingo-trigger-upload') {
+      const inp = document.getElementById('bingo-file-input');
+      if (inp) inp.click();
+      return;
+    }
+    if (action === 'bingo-stamp-style') {
+      const style = el.getAttribute('data-style');
+      if (style === 'check' || style === 'cross' || style === 'star') {
+        ui.bingoStampStyle = style;
+        renderApp();
+      }
+      return;
+    }
+    if (action === 'bingo-modal-style' && ui.bingoModal) {
+      const style = el.getAttribute('data-style');
+      if (style === 'check' || style === 'cross' || style === 'star') {
+        ui.bingoModal.style = style;
+        renderModals();
+      }
+      return;
+    }
+    if (action === 'bingo-open-stamp') {
+      const stampId = el.getAttribute('data-stamp-id');
+      const cur = sanitizeBingo(sheet.bingo);
+      const found = cur.stamps.find(function (st) { return st.id === stampId; });
+      if (!found) return;
+      ui.bingoModal = { stampId: found.id, label: found.label || '', style: found.style || 'check' };
+      renderModals();
+      window.setTimeout(function () { const inp = document.getElementById('bingo-stamp-label'); if (inp) inp.focus(); }, 25);
+      return;
+    }
+    if (action === 'bingo-delete-stamp' && ui.bingoModal) {
+      const stampId = ui.bingoModal.stampId;
+      updateActiveSheet(function (s) {
+        const cur = sanitizeBingo(s.bingo);
+        return Object.assign({}, s, {
+          bingo: Object.assign({}, cur, { stamps: cur.stamps.filter(function (st) { return st.id !== stampId; }) })
+        });
+      });
+      ui.bingoModal = null;
+      showNotice('Usunięto znacznik z planszy Bingo.');
+      renderApp();
+      renderModals();
+      return;
+    }
+    if (action === 'bingo-undo-stamp') {
+      updateActiveSheet(function (s) {
+        const cur = sanitizeBingo(s.bingo);
+        return Object.assign({}, s, {
+          bingo: Object.assign({}, cur, { stamps: cur.stamps.slice(0, Math.max(0, cur.stamps.length - 1)) })
+        });
+      });
+      renderApp();
+      return;
+    }
+    if (action === 'open-clear-bingo-stamps') {
+      ui.confirmModal = {
+        type: 'clearBingoStamps',
+        title: 'Wyczyść znaczniki na planszy',
+        description: 'Usunie wszystkie postawione znaczniki z wgranej planszy Bingo, pozostawiając sam obraz planszy bez zmian.',
+        confirmLabel: 'Wyczyść znaczniki',
+        icon: 'reset'
+      };
+      renderModals();
+      return;
+    }
+    if (action === 'open-remove-bingo') {
+      ui.confirmModal = {
+        type: 'removeBingo',
+        title: 'Usuń planszę Bingo',
+        description: 'Usunie wgrany plik planszy Bingo wraz ze wszystkimi znacznikami w bieżącym arkuszu.',
+        confirmLabel: 'Usuń planszę',
+        icon: 'delete'
+      };
+      renderModals();
+      return;
+    }
+
     // World Map actions
     if (action === 'map-zoom') {
       const delta = Number(el.getAttribute('data-delta'));
@@ -4084,14 +5257,22 @@
       return;
     }
 
-    // Book table actions
+    // Book table & statistics actions
+    if (action === 'stats-chart-mode') {
+      const m = el.getAttribute('data-mode');
+      if (m === 'both' || m === 'books' || m === 'pages') {
+        ui.statsChartMode = m;
+        renderApp();
+      }
+      return;
+    }
     if (action === 'clear-table-search') { ui.tableQuery = ''; renderApp(); return; }
     if (action === 'table-sort') {
       const key = el.getAttribute('data-key');
       if (ui.tableSortKey === key) ui.tableSortDir = ui.tableSortDir === 'asc' ? 'desc' : 'asc';
       else {
         ui.tableSortKey = key;
-        ui.tableSortDir = key === 'rating' || key === 'completedDate' ? 'desc' : 'asc';
+        ui.tableSortDir = key === 'rating' || key === 'completedDate' || key === 'pages' ? 'desc' : 'asc';
       }
       const container = document.getElementById('book-table-container');
       if (container) {
@@ -4161,7 +5342,7 @@
       ui.confirmModal = {
         type: 'clearSheet',
         title: 'Wyczyść arkusz „' + sheet.name + '”',
-        description: 'Usunie wszystkie książki, serie, listę do kupienia, mapę oraz zaznaczone litery A–Z w bieżącym arkuszu, przywracając go do stanu 0 / ' + sheet.challengeGoal + '.',
+        description: 'Usunie wszystkie książki, serie, listę do kupienia, mapę, planszę Bingo oraz zaznaczone litery A–Z w bieżącym arkuszu, przywracając go do stanu 0 / ' + sheet.challengeGoal + '.',
         confirmLabel: 'Wyczyść wszystko',
         icon: 'reset'
       };
@@ -4179,9 +5360,20 @@
         showNotice('Usunięto arkusz.');
       } else if (cm.type === 'clearSheet') {
         updateActiveSheet(function (s) {
-          return Object.assign({}, s, { books: {}, series: [], alphabet: {}, wishlist: [], worldMap: {} });
+          return Object.assign({}, s, { books: {}, series: [], alphabet: {}, bingo: createEmptyBingo(), wishlist: [], worldMap: {} });
         });
         showNotice('Wyczyszczono zawartość arkusza „' + sheet.name + '”.');
+      } else if (cm.type === 'clearBingoStamps') {
+        updateActiveSheet(function (s) {
+          const cur = sanitizeBingo(s.bingo);
+          return Object.assign({}, s, { bingo: Object.assign({}, cur, { stamps: [] }) });
+        });
+        showNotice('Wyczyszczono znaczniki na planszy Bingo.');
+      } else if (cm.type === 'removeBingo') {
+        updateActiveSheet(function (s) {
+          return Object.assign({}, s, { bingo: createEmptyBingo() });
+        });
+        showNotice('Usunięto planszę Bingo.');
       }
       renderApp();
       renderModals();
@@ -4230,7 +5422,151 @@
     }
   });
 
+  function handleBingoFileUpload(file) {
+    if (!file) return;
+    const name = String(file.name || 'Plansza Bingo');
+    const lower = name.toLowerCase();
+    const isPdf = file.type === 'application/pdf' || lower.endsWith('.pdf');
+    const isImg = file.type.startsWith('image/') || /\.(jpg|jpeg|png|webp|gif)$/i.test(lower);
+    if (!isPdf && !isImg) {
+      ui.bingoError = 'Wybierz plik w formacie PDF, JPG, PNG lub WebP.';
+      renderApp();
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      ui.bingoError = 'Plik jest za duży (maksymalnie 20 MB).';
+      renderApp();
+      return;
+    }
+    ui.bingoUploading = true;
+    ui.bingoError = null;
+    renderApp();
+
+    if (isImg) {
+      compressImageFileToDataUrl(file, 1400, 1400, 0.84)
+        .then(function (dataUrl) {
+          ui.bingoUploading = false;
+          updateActiveSheet(function (s) {
+            return Object.assign({}, s, {
+              bingo: { fileName: name, fileType: 'image', dataUrl: dataUrl, stamps: [] }
+            });
+          });
+          showNotice('Wgrano planszę Bingo: ' + name + '. Kliknij w pola, aby stawiać znaczniki.');
+          renderApp();
+        })
+        .catch(function (err) {
+          ui.bingoUploading = false;
+          ui.bingoError = (err && err.message) || 'Nie udało się wczytać obrazu.';
+          renderApp();
+        });
+      return;
+    }
+
+    renderPdfFileToImageDataUrl(file)
+      .then(function (dataUrl) {
+        ui.bingoUploading = false;
+        updateActiveSheet(function (s) {
+          return Object.assign({}, s, {
+            bingo: { fileName: name, fileType: 'image', dataUrl: dataUrl, stamps: [] }
+          });
+        });
+        showNotice('Wgrano planszę Bingo z pliku PDF: ' + name + '.');
+        renderApp();
+      })
+      .catch(function () {
+        if (file.size > 3 * 1024 * 1024) {
+          ui.bingoUploading = false;
+          ui.bingoError = 'Nie udało się skonwertować pliku PDF (brak sieci lub uszkodzony plik). Zapisz planszę jako JPG/PNG lub zmniejsz PDF poniżej 3 MB.';
+          renderApp();
+          return;
+        }
+        readFileAsDataUrl(file)
+          .then(function (pdfDataUrl) {
+            ui.bingoUploading = false;
+            updateActiveSheet(function (s) {
+              return Object.assign({}, s, {
+                bingo: { fileName: name, fileType: 'pdf-fallback', dataUrl: pdfDataUrl, stamps: [] }
+              });
+            });
+            showNotice('Wgrano podgląd PDF: ' + name + '.');
+            renderApp();
+          })
+          .catch(function () {
+            ui.bingoUploading = false;
+            ui.bingoError = 'Nie udało się odczytać pliku PDF.';
+            renderApp();
+          });
+      });
+  }
+
+  function bindBingoBoardEvents() {
+    const dropzone = document.getElementById('bingo-dropzone');
+    if (dropzone) {
+      dropzone.addEventListener('dragover', function (e) {
+        e.preventDefault();
+        if (!ui.bingoDragOver) {
+          ui.bingoDragOver = true;
+          dropzone.classList.add('border-[#C86D51]', 'bg-[#FCF7EE]');
+        }
+      });
+      dropzone.addEventListener('dragleave', function () {
+        ui.bingoDragOver = false;
+        dropzone.classList.remove('border-[#C86D51]', 'bg-[#FCF7EE]');
+      });
+      dropzone.addEventListener('drop', function (e) {
+        e.preventDefault();
+        ui.bingoDragOver = false;
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) handleBingoFileUpload(file);
+      });
+    }
+
+    const board = document.getElementById('bingo-board-canvas');
+    if (board) {
+      board.addEventListener('click', function (e) {
+        if (e.target && e.target.closest && e.target.closest('[data-action="bingo-open-stamp"]')) return;
+        const rect = board.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        const x = Number((((e.clientX - rect.left) / rect.width) * 100).toFixed(2));
+        const y = Number((((e.clientY - rect.top) / rect.height) * 100).toFixed(2));
+        if (x < 0 || x > 100 || y < 0 || y > 100) return;
+        updateActiveSheet(function (s) {
+          const cur = sanitizeBingo(s.bingo);
+          const nextStamps = cur.stamps.concat([{
+            id: generateId('stamp'),
+            x: x,
+            y: y,
+            style: ui.bingoStampStyle || 'check',
+            label: ''
+          }]);
+          return Object.assign({}, s, { bingo: Object.assign({}, cur, { stamps: nextStamps }) });
+        });
+        renderApp();
+      });
+
+      board.addEventListener('contextmenu', function (e) {
+        const stampBtn = e.target && e.target.closest ? e.target.closest('[data-action="bingo-open-stamp"]') : null;
+        if (!stampBtn) return;
+        e.preventDefault();
+        const stampId = stampBtn.getAttribute('data-stamp-id');
+        updateActiveSheet(function (s) {
+          const cur = sanitizeBingo(s.bingo);
+          return Object.assign({}, s, {
+            bingo: Object.assign({}, cur, { stamps: cur.stamps.filter(function (st) { return st.id !== stampId; }) })
+          });
+        });
+        renderApp();
+      });
+    }
+  }
+
   document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'bingo-file-input') {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (file) handleBingoFileUpload(file);
+      return;
+    }
     if (e.target && e.target.id === 'import-json-input') {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
@@ -4286,7 +5622,7 @@
       renderModals();
       return;
     }
-    if (ui.seriesModal || ui.hexModal || ui.countryModal || ui.wishlistModal || ui.sheetModal || ui.renameSheetModal || ui.confirmModal || ui.helpModalOpen) {
+    if (ui.seriesModal || ui.hexModal || ui.bingoModal || ui.countryModal || ui.wishlistModal || ui.sheetModal || ui.renameSheetModal || ui.confirmModal || ui.helpModalOpen) {
       closeAllModals();
       return;
     }
@@ -4296,7 +5632,7 @@
 
   // Scroll-spy for right-edge section tabs
   (function initScrollSpy() {
-    const sectionIds = ['wyzwanie-52', 'tracker-serii', 'wyzwanie-az', 'mapa-swiata', 'lista-do-kupienia', 'lista-ksiazek'];
+    const sectionIds = ['wyzwanie-52', 'tracker-serii', 'wyzwanie-az', 'bingo-ksiazkowe', 'mapa-swiata', 'lista-do-kupienia', 'lista-ksiazek', 'statystyki'];
     let rafId = null;
 
     function updateSpy() {
@@ -4333,6 +5669,8 @@
             challengeGoal: sheet.challengeGoal,
             seriesCount: (sheet.series || []).length,
             alphabetCount: Object.keys(sheet.alphabet || {}).length,
+            bingoHasBoard: getBingoSummary(sheet.bingo).hasBoard,
+            bingoStampsCount: getBingoSummary(sheet.bingo).stampsCount,
             countriesCount: Object.keys(sheet.worldMap || {}).length,
             wishlistCount: (sheet.wishlist || []).length
           });
